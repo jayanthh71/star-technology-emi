@@ -35,6 +35,7 @@ body.light #world {
 
 img, .px { image-rendering: pixelated; image-rendering: crisp-edges; }
 
+.ic { background-repeat: no-repeat; }
 .tex { background-repeat: no-repeat; image-rendering: pixelated; }
 .np { border-style: solid; image-rendering: pixelated; }
 

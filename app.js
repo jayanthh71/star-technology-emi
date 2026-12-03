@@ -640,16 +640,27 @@ function setHover(el) {
 }
 
 // ------------------------------------------------------------------ drawing stacks & slots
+// icons come from sprite sheets (tools/build_atlas.py); percentages keep the
+// sprite right at any element size. Falls back to the single icon file.
+let ATLAS = null;
+function setIcon(el, name) {
+  const a = ATLAS, k = a && a.icons[name];
+  const st = el.style;
+  if (k == null) {
+    st.backgroundImage = `url(icons/${name}.png)`; st.backgroundSize = '100% 100%'; st.backgroundPosition = '0 0';
+    return;
+  }
+  const per = a.cols * a.rows, j = k % per, c = j % a.cols, r = (j / a.cols) | 0, sd = a.cell + 2 * a.pad;
+  st.backgroundImage = `url(atlas/${a.sheets[(k / per) | 0]})`;
+  st.backgroundSize = `${a.cols * sd / a.cell * 100}% ${a.rows * sd / a.cell * 100}%`;
+  st.backgroundPosition = `${(c * sd + a.pad) / (a.cols * sd - a.cell) * 100}% ${(r * sd + a.pad) / (a.rows * sd - a.cell) * 100}%`;
+}
 function drawIcon(parent, si, x, y) {
   const s = S(si);
   if (s && s[4]) {
-    const im = document.createElement('img');
-    im.className = 'stack px';
-    im.src = `icons/${s[4]}.png`;
-    im.draggable = false;
-    im.style.left = P(x); im.style.top = P(y); im.style.width = P(16); im.style.height = P(16);
-    parent.appendChild(im);
-    return im;
+    const d = div(parent, 'stack px ic', x, y, 16, 16);
+    setIcon(d, s[4]);
+    return d;
   }
   const d = div(parent, 'stack', x, y, 16, 16);   // missing texture
   d.style.background = 'conic-gradient(#f800f8 25%, #000 0 50%, #f800f8 0 75%, #000 0)';
@@ -1292,7 +1303,7 @@ function setupEvents() {
     for (const c of cyclers) {
       const si = c.list[ST.cycle % c.list.length];
       const s = S(si);
-      if (c.icon.tagName === 'IMG' && s[4]) c.icon.src = `icons/${s[4]}.png`;
+      if (c.icon.classList.contains('ic') && s[4]) setIcon(c.icon, s[4]);
       c.info.cur = si;
     }
     if (ST.hover && ST.hover.slot && Array.isArray(ST.hover.ref) || (ST.hover && ST.hover.slot && ST.hover.ref < 0)) {
@@ -1302,6 +1313,17 @@ function setupEvents() {
 }
 
 // ------------------------------------------------------------------ boot
+// the service worker keeps atlas sheets forever (their names are content hashes);
+// drop sheets the current atlas no longer uses
+function pruneIconCache() {
+  if (!ATLAS || !window.caches) return;
+  const keep = new Set(ATLAS.sheets);
+  caches.open('atlas').then(c => c.keys().then(ks => ks.forEach(rq => {
+    if (!keep.has(rq.url.split('/').pop())) c.delete(rq);
+  }))).catch(() => {});
+}
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
 async function boot() {
   loadSettings();
   applySettings();
@@ -1313,12 +1335,15 @@ async function boot() {
     return r.json();
   };
   try {
-    const [stacks, recipes, bars, widths] = await Promise.all([
+    const [stacks, recipes, bars, widths, atlas] = await Promise.all([
       get('data/stacks.json', 'Loading items…'),
       get('data/recipes.json', 'Loading recipes…'),
       get('tex/bars.json', ''),
       get('font/widths.json', ''),
+      get('data/atlas.json', '').catch(() => null),
     ]);
+    ATLAS = atlas;
+    pruneIconCache();
     detail.textContent = 'Indexing…';
     await document.fonts.load(`${8 * 3}px MC`).catch(() => {});
     WIDTHS = widths;

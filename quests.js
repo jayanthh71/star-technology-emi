@@ -140,6 +140,8 @@ function questIcon(q) {
 }
 function drawQIcon(parent, ic, x, y, size, info) {
   if (!ic) return null;
+  const m = ic.url && /^icons\/(.+)\.png$/.exec(ic.url);
+  if (m) { const d = div(parent, 'px ic', x, y, size, size); setIcon(d, m[1]); return d; }
   if (ic.url) {
     const im = document.createElement('img');
     im.className = 'px'; im.src = ic.url; im.draggable = false;
