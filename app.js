@@ -937,8 +937,19 @@ function renderRecipeScreen(layer) {
 }
 
 // ------------------------------------------------------------------ home / settings
+function questBookButton(layer, x, y) {
+  const bg = nine(layer, 'button', x, y, 20, 20, [4, 10]);
+  const im = document.createElement('img');
+  im.className = 'px'; im.src = 'tex/quests/book.png'; im.draggable = false;
+  im.style.left = P(x + 2); im.style.top = P(y + 2); im.style.width = P(16); im.style.height = P(16);
+  layer.appendChild(im);
+  const set = hov => { bg.style.borderImageSource = `url(${texUrl('np_button' + (hov ? '_hover' : '') + '.png')})`; };
+  hit(layer, x, y, 20, 20, { button: true, onClick: openQuests, tooltip: () => ({ lines: ['Quest Book', '§8Star Technology quests'] }),
+    enter: () => set(true), leave: () => set(false) });
+}
+
 function renderHome(layer) {
-  const w = 176, h = 110;
+  const w = 176, h = 136;
   const x = Math.floor((ST.W - w) / 2), y = Math.floor((ST.H - h) / 2) - 10;
   nine(layer, 'panel', x, y, w, h, 4);
   text(layer, 'Star Technology', x + w / 2, y + 7, { align: 'center' });
@@ -962,6 +973,7 @@ function renderHome(layer) {
     text(layer, k, x + 8, y + 36 + i * 11, { shadow: true });
     text(layer, v, x + w - 8, y + 36 + i * 11, { align: 'right' });
   });
+  vbutton(layer, x + Math.floor((w - 120) / 2), y + h - 26, 120, 20, 'Open Quest Book', openQuests);
 }
 
 const SETTINGS = [
@@ -1017,6 +1029,13 @@ function toast(msg) {
   render();
 }
 
+function drawToast(layer) {
+  const tw = textW(ST.toast) + 8;
+  const tx = Math.floor((ST.W - tw) / 2), ty = ST.H - 44;
+  const bg = div(layer, '', tx, ty, tw, 14); bg.style.background = '#000000b0'; bg.style.zIndex = 50;
+  text(layer, ST.toast, tx + 4, ty + 3, { z: 51 });
+}
+
 // ------------------------------------------------------------------ main render
 function render() {
   computeScale();
@@ -1024,6 +1043,16 @@ function render() {
   layer.innerHTML = '';
   cyclers.length = 0;
   hoverEl = null; hlEl = null;
+  QR = null;
+  const sb0 = $('search');
+  sb0.hidden = inQuests();
+  if (inQuests()) {
+    renderQuests(layer);
+    if (ST.toast) drawToast(layer);
+    const el = ST.touched ? null : document.elementFromPoint(ST.mouse.cx, ST.mouse.cy);
+    setHover(el && el.classList.contains('hit') ? el : null);
+    return;
+  }
   if (ST.view) renderRecipeScreen(layer); else if (!ST.settingsOpen) renderHome(layer);
   renderSidebar(layer, 'right');
   renderSidebar(layer, 'left');
@@ -1032,18 +1061,14 @@ function render() {
   const ch = hit(layer, 2, ST.H - 22, 20, 20, { button: true, onClick: () => { ST.settingsOpen = !ST.settingsOpen; render(); }, tooltip: () => ({ lines: ['EMI Config'] }) });
   ch.addEventListener('mouseenter', () => { cfg.style.backgroundPosition = `${-204 * ST.g}px ${-20 * ST.g}px`; });
   ch.addEventListener('mouseleave', () => { cfg.style.backgroundPosition = `${-204 * ST.g}px 0px`; });
+  questBookButton(layer, 24, ST.H - 22);
   // search bar
   const sb = $('search');
   sb.style.left = P(Math.floor((ST.W - 160) / 2)); sb.style.top = P(ST.H - 21);
   sb.style.width = P(160); sb.style.height = P(18);
   sb.classList.toggle('nomatch', !!ST.query && filteredIndex().length === 0);
   if (ST.settingsOpen) renderSettings(layer);
-  if (ST.toast) {
-    const tw = textW(ST.toast) + 8;
-    const tx = Math.floor((ST.W - tw) / 2), ty = ST.H - 44;
-    const bg = div(layer, '', tx, ty, tw, 14); bg.style.background = '#000000b0'; bg.style.zIndex = 50;
-    text(layer, ST.toast, tx + 4, ty + 3, { z: 51 });
-  }
+  if (ST.toast) drawToast(layer);
   // keep the tooltip in sync with whatever is under the cursor after a re-render (a finger is not a cursor)
   const el = ST.touched ? null : document.elementFromPoint(ST.mouse.cx, ST.mouse.cy);
   setHover(el && el.classList.contains('hit') ? el : null);
@@ -1095,7 +1120,13 @@ function openTag(ti) {
 // phone's back gesture all step back through EMI screens like Backspace does.
 let navDepth = 0;
 function pushNav() { navDepth++; history.pushState({ emi: navDepth }, ''); }
-function popView() { ST.settingsOpen = false; ST.view = ST.history.pop() || null; render(); }
+function popView() {
+  ST.settingsOpen = false;
+  if (inQuests() && QS.quest) { QS.quest = null; QS.questNav = false; QS.listOpen = null; render(); return; }
+  if (inQuests()) { QS.chExp = false; QS.drag = null; }
+  ST.view = ST.history.pop() || null;
+  render();
+}
 window.addEventListener('popstate', () => { navDepth = Math.max(0, navDepth - 1); popView(); });
 
 function back() {
@@ -1134,12 +1165,12 @@ function setupTouch(scr) {
     const el = e.target.closest ? e.target.closest('.hit') : null;
     const info = el ? hits.get(el) : null;
     t = { el, info, x: p.clientX, y: p.clientY, long: false, moved: false };
-    if (info && info.slot && info.ref != null) {
+    if (info && (info.slot && info.ref != null || info.onRight)) {
       const cur = t;
       t.timer = setTimeout(() => {
         cur.long = true; armed = null; setHover(null);
         if (navigator.vibrate) navigator.vibrate(12);
-        openView('uses', slotSi(info));
+        if (info.slot && info.ref != null) openView('uses', slotSi(info)); else info.onRight();
       }, 450);
     }
   }, { passive: true });
@@ -1198,7 +1229,7 @@ function setupEvents() {
     if (document.activeElement === $('search')) $('search').blur();   // like EMI: any click outside the field unfocuses it
     if (!info) return;
     e.preventDefault();
-    if (info.button) { if (info.onClick && e.button === 0) info.onClick(); return; }
+    if (info.button) { if (info.onClick && e.button === 0) info.onClick(); else if (info.onRight && e.button === 2) info.onRight(); return; }
     if (info.slot && info.ref != null) {
       if (refIsTag(info.ref) && e.button === 0 && e.shiftKey) { openTag(-info.ref - 1); return; }
       const si = info.cur ?? refFirst(info.ref);
@@ -1208,6 +1239,7 @@ function setupEvents() {
     }
   });
   scr.addEventListener('wheel', e => {
+    if (inQuests()) { questWheel(e); return; }
     const dir = e.deltaY > 0 ? 1 : -1;
     const sb = e.target.closest && e.target.closest('[data-sidebar]');
     const mx = ST.mouse.x;
@@ -1236,7 +1268,7 @@ function setupEvents() {
     const k = e.key.toLowerCase();
     const si = hoveredStack();
     if (k === 'backspace') { e.preventDefault(); back(); return; }
-    if (k === 'escape') { if (ST.settingsOpen) { ST.settingsOpen = false; render(); } else if (ST.view) closeAllViews(); return; }
+    if (k === 'escape') { if (ST.settingsOpen) { ST.settingsOpen = false; render(); } else if (inQuests()) back(); else if (ST.view) closeAllViews(); return; }
     if (k === 'r' && si != null) { openView('recipes', si); return; }
     if (k === 'u' && si != null) { openView('uses', si); return; }
     if (k === 'a' && si != null) { const fr = ST.hover && ST.hover.fav ? ST.hover.favRecipe : undefined; toggleFav(si, fr); return; }
@@ -1245,6 +1277,7 @@ function setupEvents() {
       return;
     }
     if (k === 't' && ST.hover && ST.hover.ref != null && refIsTag(ST.hover.ref)) { openTag(-ST.hover.ref - 1); return; }
+    if (inQuests()) return;
     if (k === 'arrowright' && ST.view) { ST.view.page++; const g = recipeScreenGeom(); ST.view.page %= g.pages.length; render(); return; }
     if (k === 'arrowleft' && ST.view) { const g = recipeScreenGeom(); ST.view.page = (ST.view.page - 1 + g.pages.length) % g.pages.length; render(); return; }
     // typing anywhere goes to the search bar
@@ -1263,7 +1296,7 @@ function setupEvents() {
       c.info.cur = si;
     }
     if (ST.hover && ST.hover.slot && Array.isArray(ST.hover.ref) || (ST.hover && ST.hover.slot && ST.hover.ref < 0)) {
-      showTooltip(slotTooltip(ST.hover));
+      showTooltip(ST.hover.tooltip ? ST.hover.tooltip() : slotTooltip(ST.hover));
     }
   }, 1000);
 }
@@ -1307,6 +1340,8 @@ async function boot() {
     buildIndices();
     ST.favs = loadFavs();
     setupEvents();
+    setupQuestInput();
+    if (location.hash === '#quests') openQuests();
     render();
     $('loading').classList.add('done');
   } catch (err) {
