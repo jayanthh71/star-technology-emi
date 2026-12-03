@@ -121,3 +121,16 @@ body.dark #search:focus { border-color: #b0b0b0; }
 #loading.done { display: none; }
 
 #toast { pointer-events: none; z-index: 60; }
+
+/* ---------- quest book (FTB Quests) ---------- */
+.qscreen { z-index: 1; }
+.qbg { background: url(tex/quests/background_squares.png) repeat; opacity: 0.863; image-rendering: pixelated; }
+.qctx { background: url(tex/quests/background_squares.png) repeat; image-rendering: pixelated; }
+.qctx::before { content: ''; position: absolute; inset: 0; background: #0000004b; }
+.qclip { overflow: hidden; }
+.qlines { position: absolute; left: 0; top: 0; pointer-events: none; }
+.qshape, .qtint { pointer-events: none; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.qimg { pointer-events: none; transform-origin: center; }
+.qsel { pointer-events: none; animation: qpulse 2.1s ease-in-out infinite; }
+@keyframes qpulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.94; } }
+.qtext .t { pointer-events: none; }
